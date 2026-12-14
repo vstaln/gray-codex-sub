@@ -337,6 +337,8 @@ pub fn find_codex_cli_token(label: &str, email: Option<&str>) -> Option<(String,
     if let Some(h) = std::env::var_os("HOME").map(PathBuf::from) {
         candidates.push(h.join(".codex").join("auth.json"));
     }
+    let now = super::oauth::now_secs();
+    let mut best: Option<(u64, String, Option<String>)> = None;
     for path in candidates {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
@@ -350,37 +352,54 @@ pub fn find_codex_cli_token(label: &str, email: Option<&str>) -> Option<(String,
         let Some(access) = tokens.get("access_token").and_then(Value::as_str) else {
             continue;
         };
+        let claims = jwt_claims(access);
+        let exp = claims
+            .as_ref()
+            .and_then(|v| v.get("exp"))
+            .and_then(Value::as_u64);
+        if exp.is_some_and(|e| e <= now.saturating_add(60)) {
+            continue;
+        }
         let acct_id = tokens
             .get("account_id")
             .and_then(Value::as_str)
             .map(str::to_string);
-        let tok_email = jwt_email(access).or_else(|| {
-            tokens
-                .get("id_token")
-                .and_then(Value::as_str)
-                .and_then(jwt_email)
-        });
-        if let Some(want_email) = email {
-            if tok_email
+        let tok_email = claims
+            .as_ref()
+            .and_then(claims_email)
+            .or_else(|| {
+                tokens
+                    .get("id_token")
+                    .and_then(Value::as_str)
+                    .and_then(|t| jwt_claims(t).as_ref().and_then(claims_email))
+            });
+        let matches = if let Some(want_email) = email {
+            tok_email
                 .as_deref()
                 .is_some_and(|e| e.eq_ignore_ascii_case(want_email))
-            {
-                return Some((access.to_string(), acct_id));
+        } else {
+            label == "default"
+        };
+        if matches {
+            let score = exp.unwrap_or(0);
+            if best.as_ref().is_none_or(|(b, _, _)| score > *b) {
+                best = Some((score, access.to_string(), acct_id));
             }
-        } else if label == "default" {
-            return Some((access.to_string(), acct_id));
         }
     }
-    None
+    best.map(|(_, access, acct_id)| (access, acct_id))
 }
 
-fn jwt_email(jwt: &str) -> Option<String> {
+fn jwt_claims(jwt: &str) -> Option<Value> {
     let payload = jwt.split('.').nth(1)?;
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(payload)
         .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(payload))
         .ok()?;
-    let val: Value = serde_json::from_slice(&bytes).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn claims_email(val: &Value) -> Option<String> {
     val.get("email")
         .and_then(Value::as_str)
         .or_else(|| {
