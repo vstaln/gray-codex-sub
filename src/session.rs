@@ -934,7 +934,7 @@ impl LiveSession {
             "ephemeral": false,
         });
         if !turn.native_model.is_empty() {
-            params["model"] = json!(turn.native_model);
+            crate::models::name_model(&mut params, &turn.native_model);
             params["modelProvider"] = json!("openai");
         }
         if !turn.system.is_empty() {
@@ -976,7 +976,7 @@ impl LiveSession {
             "excludeTurns": true,
         });
         if !rec.model.is_empty() {
-            params["model"] = json!(rec.model);
+            crate::models::name_model(&mut params, &rec.model);
             params["modelProvider"] = json!("openai");
         }
         if !rec.system.is_empty() {
@@ -1083,7 +1083,7 @@ impl LiveSession {
             "sandboxPolicy": {"type": "readOnly"},
         });
         if !model.is_empty() {
-            params["model"] = json!(model);
+            crate::models::name_model(&mut params, model);
         }
         if let Some(e) = effort {
             params["effort"] = json!(e);
