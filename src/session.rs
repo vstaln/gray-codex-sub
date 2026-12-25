@@ -102,6 +102,7 @@ pub struct LiveSession {
     /// The credential home this child was spawned under — claims are
     /// scoped to it so an account never serves another's conversation.
     home: PathBuf,
+    host_session: String,
 
     /// The exact Responses `input` array this session last absorbed —
     /// the continuation prefix contract.
@@ -379,6 +380,7 @@ fn spawn_child(turn: &PreparedTurn, cancel: &Arc<AtomicBool>) -> Result<LiveSess
         model: turn.native_model.clone(),
         effort: turn.effort.clone(),
         home: turn.home.clone(),
+        host_session: turn.host_session.clone(),
         absorbed: Vec::new(),
         reply_call_ids: Vec::new(),
         reply_text: String::new(),
@@ -1101,6 +1103,7 @@ impl LiveSession {
             self.reply_call_ids = r.call_ids();
             self.reply_text = r.text();
         }
+        self.host_session = turn.host_session.clone();
         self.last_used = Instant::now();
         self.last_prompt_at = Instant::now();
     }
@@ -1149,6 +1152,9 @@ impl LiveSession {
                 }
                 // Keepalive is invisible to the continuation contract:
                 // `absorbed` still names the last real gray input.
+                if r.stop == "completed" {
+                    self.report_warm();
+                }
             }
             Err(_) => {
                 if self.prompt_in_flight {
@@ -1157,6 +1163,27 @@ impl LiveSession {
             }
         }
         self.last_used = Instant::now();
+    }
+
+    fn report_warm(&self) {
+        if self.host_session.is_empty() {
+            return;
+        }
+        let superseded = POOL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|o| o.host_session == self.host_session && o.last_prompt_at > self.last_prompt_at);
+        if !superseded {
+            println!(
+                "{}",
+                json!({
+                    "id": format!("cache-warmed-{}", self.child.id()),
+                    "method": "host/cache_warmed",
+                    "params": {"session": self.host_session},
+                })
+            );
+        }
     }
 
     /// Terminate the child and drop the stage dir. Idempotent: `closed`
@@ -1290,6 +1317,8 @@ pub struct Record {
     /// records — they map to the implicit account's home.
     #[serde(default)]
     pub home: String,
+    #[serde(default)]
+    pub host_session: String,
 }
 
 /// A record's credential home: explicit when stored, the resolved
@@ -1436,6 +1465,7 @@ pub fn save_record(turn: &PreparedTurn, s: &LiveSession) {
         reply_call_ids: s.reply_call_ids.clone(),
         reply_text: s.reply_text.clone(),
         home: turn.home.to_string_lossy().into_owned(),
+        host_session: s.host_session.clone(),
         saved_at: SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default()
@@ -1580,6 +1610,7 @@ fn spawn_resumed(
         native_model: rec.model.clone(),
         effort: rec.effort.clone(),
         home: record_home(rec),
+        host_session: rec.host_session.clone(),
     };
     let mut s = spawn_child(&turn, cancel)?;
     s.handshake_resume(rec, deadline)?;
