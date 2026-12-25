@@ -210,6 +210,20 @@ fn cooled(state: &State, home: &Path, now: u64) -> bool {
         .is_some_and(|h| h.cooled_until > now)
 }
 
+static CHAT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn for_chat(params: &Value) {
+    let label = params.get("account").and_then(Value::as_str);
+    *CHAT.lock().unwrap_or_else(|e| e.into_inner()) = label.map(str::to_string);
+}
+
+fn wanted(selected: Option<&str>) -> Vec<String> {
+    let chat = CHAT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    chat.into_iter()
+        .chain(selected.map(str::to_string))
+        .collect()
+}
+
 /// Pick the account a turn should try first, honoring `excluded`
 /// (labels already benched this request), active cooldowns, the
 /// `preferred` pin, then the configured strategy.
@@ -246,10 +260,10 @@ pub fn pick(excluded: &BTreeSet<String>) -> Result<Account, String> {
         }
         return Err("no codex account is available".to_string());
     }
-    if let Some(want) = state.preferred.as_deref()
-        && let Some(a) = avail.iter().find(|a| a.label == want)
-    {
-        return Ok(a.clone());
+    for want in wanted(state.preferred.as_deref()) {
+        if let Some(a) = avail.iter().find(|a| a.label == want) {
+            return Ok(a.clone());
+        }
     }
     let health_of = |a: &Account| state.health.get(&home_key(&a.home));
     let chosen = match state.strategy.as_str() {
@@ -764,6 +778,7 @@ fn list_json(state: &State) -> String {
         "provider": "codex-sub",
         "strategy": state.strategy,
         "ambient": false,
+        "per_chat": true,
         "accounts": accounts,
     })
     .to_string()
