@@ -27,9 +27,6 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const TURN_CAP: Duration = Duration::from_secs(600);
-const PERSISTENT_CAP: Duration = Duration::from_secs(24 * 3600);
-
 /// How long the relay may hold the response headers before committing to
 /// the close-delimited keepalive path (the host's per-read timeout).
 const HEADER_GRACE: Duration = Duration::from_secs(20);
@@ -332,10 +329,6 @@ fn run_turn(
     // returns untouched — it must never cool an account. The whole SSE
     // body is buffered before the HTTP response commits, so a failover
     // is invisible to the host.
-    let cap = match turn.effort.as_deref() {
-        Some("persistent") => PERSISTENT_CAP,
-        _ => TURN_CAP,
-    };
     let mut excluded = std::collections::BTreeSet::new();
     let mut last_err = String::new();
     loop {
@@ -350,7 +343,7 @@ fn run_turn(
             }
         };
         turn.home = account.home.clone();
-        match crate::chat::run_turn(&turn, cancel, cap, isolated) {
+        match crate::chat::run_turn(&turn, cancel, Duration::from_secs(600), isolated) {
             Ok(result) => {
                 crate::accounts::note_used(&account);
                 return crate::chat::fold_result(&result, &intent.model);
