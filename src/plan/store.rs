@@ -364,15 +364,12 @@ pub fn find_codex_cli_token(label: &str, email: Option<&str>) -> Option<(String,
             .get("account_id")
             .and_then(Value::as_str)
             .map(str::to_string);
-        let tok_email = claims
-            .as_ref()
-            .and_then(claims_email)
-            .or_else(|| {
-                tokens
-                    .get("id_token")
-                    .and_then(Value::as_str)
-                    .and_then(|t| jwt_claims(t).as_ref().and_then(claims_email))
-            });
+        let tok_email = claims.as_ref().and_then(claims_email).or_else(|| {
+            tokens
+                .get("id_token")
+                .and_then(Value::as_str)
+                .and_then(|t| jwt_claims(t).as_ref().and_then(claims_email))
+        });
         let matches = if let Some(want_email) = email {
             tok_email
                 .as_deref()
