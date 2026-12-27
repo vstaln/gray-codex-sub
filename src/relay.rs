@@ -153,6 +153,7 @@ fn handle_conn(
     let mut len = 0usize;
     let mut auth = String::new();
     let mut isolated = false;
+    let mut session = String::new();
     for line in lines {
         let line = line.trim_end();
         if line.is_empty() {
@@ -167,6 +168,8 @@ fn handle_conn(
             auth = v.trim().to_string();
         } else if name.eq_ignore_ascii_case(ISOLATED_HEADER) {
             isolated = v.trim() == "1";
+        } else if name.eq_ignore_ascii_case("session-id") {
+            session = v.trim().to_string();
         }
     }
     let header_end = head
@@ -223,7 +226,9 @@ fn handle_conn(
         let spawned = std::thread::Builder::new()
             .name("codex-sub-turn".into())
             .spawn(move || {
-                let _ = tx.send(run_turn(&intents, &bearer, &body, &cancel, isolated));
+                let _ = tx.send(run_turn(
+                    &intents, &bearer, &body, &cancel, isolated, &session,
+                ));
             });
         if let Err(e) = spawned {
             let body = json!({"type": "error", "error": {
@@ -307,6 +312,7 @@ fn run_turn(
     raw: &[u8],
     cancel: &Arc<AtomicBool>,
     isolated: bool,
+    session: &str,
 ) -> Result<Vec<u8>, String> {
     let intent = intents
         .lock()
@@ -317,6 +323,7 @@ fn run_turn(
     let body: Value = serde_json::from_slice(raw)
         .map_err(|e| format!("relay body is not JSON ({} bytes): {e}", raw.len()))?;
     let mut turn = crate::chat::prepare_turn(&body, &intent.model)?;
+    turn.host_session = session.to_string();
     // Account failover, 9router-style: pick → turn → on an auth/429
     // failure bench that account and re-pick. A request-scoped error
     // returns untouched — it must never cool an account. The whole SSE

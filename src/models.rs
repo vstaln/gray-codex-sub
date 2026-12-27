@@ -3,7 +3,7 @@
 //! no borrowed token is sent — the app-server authenticates with the
 //! CLI's stored login.
 use crate::appserver;
-use gray_plugin::{ProviderModel, ProviderModelCatalog, ProviderRpcError};
+use gray_plugin::{ModelVariant, ProviderModel, ProviderModelCatalog, ProviderRpcError};
 use serde_json::{Value, json};
 /// Discovery is bounded: more rows than this means something is wrong.
 const MAX_MODELS: usize = 128;
@@ -61,6 +61,20 @@ fn model_row(v: &Value) -> Option<ProviderModel> {
         return None;
     }
     let slug = v.get("model").and_then(Value::as_str)?.to_string();
+    let reasoning_efforts: Vec<String> = v
+        .get("supportedReasoningEfforts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|o| o.get("reasoningEffort").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect();
+    let has_fast = v
+        .get("serviceTiers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|t| t.get("id").and_then(Value::as_str) == Some(FAST_TIER));
     Some(ProviderModel {
         id: slug.clone(),
         name: v
@@ -69,22 +83,47 @@ fn model_row(v: &Value) -> Option<ProviderModel> {
             .unwrap_or(&slug)
             .to_string(),
         context_window: None,
-        reasoning_efforts: v
-            .get("supportedReasoningEfforts")
-            .and_then(Value::as_array)
-            .map(|options| {
-                options
-                    .iter()
-                    .filter_map(|o| {
-                        o.get("reasoningEffort")
-                            .and_then(Value::as_str)
-                            .map(str::to_string)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        variants: vec![],
+        variants: match has_fast {
+            true => speeds(&slug, &reasoning_efforts),
+            false => vec![],
+        },
+        reasoning_efforts,
         slots: vec![],
         price_cliff_tokens: None,
     })
+}
+
+const FAST_TIER: &str = "priority";
+const FAST_SUFFIX: &str = "-fast";
+
+fn speeds(slug: &str, efforts: &[String]) -> Vec<ModelVariant> {
+    let efforts: Vec<Option<String>> = match efforts {
+        [] => vec![None],
+        known => known.iter().cloned().map(Some).collect(),
+    };
+    [false, true]
+        .into_iter()
+        .flat_map(|fast| {
+            let id = match fast {
+                true => format!("{slug}{FAST_SUFFIX}"),
+                false => slug.to_string(),
+            };
+            efforts.iter().map(move |effort| ModelVariant {
+                id: id.clone(),
+                effort: effort.clone(),
+                fast,
+                parts: Default::default(),
+            })
+        })
+        .collect()
+}
+
+pub fn name_model(params: &mut Value, model: &str) {
+    match model.strip_suffix(FAST_SUFFIX) {
+        Some(slug) => {
+            params["model"] = json!(slug);
+            params["serviceTier"] = json!(FAST_TIER);
+        }
+        None => params["model"] = json!(model),
+    }
 }

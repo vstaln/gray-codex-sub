@@ -1,28 +1,32 @@
-const MARK: &str = include_str!("../../assets/gray-mark.svg");
+use base64::{Engine, engine::general_purpose::STANDARD};
 
-pub const CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const MARK: &str = include_str!("../../assets/gray-mark.svg");
+const REGULAR: &[u8] = include_bytes!("../../assets/GraySans-Regular.woff2");
+const SEMIBOLD: &[u8] = include_bytes!("../../assets/GraySans-SemiBold.woff2");
+
+pub const CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 pub fn signed_in() -> String {
     render(
         "ok",
         "Connected",
-        "Signed in with ChatGPT",
-        "Gray can now use your ChatGPT plan. You can close this tab and return to Gray.",
+        "Gray can use your ChatGPT plan now. You can close this tab.",
     )
 }
 
 pub fn failed(message: &str) -> String {
     let message = message.trim();
-    let detail = if message.contains("/connect") {
+    let detail = if message.contains("again") {
         message.to_string()
     } else {
-        format!("{message} Run /connect in Gray to try again.")
+        format!("{message} Go back to Gray and connect again.")
     };
-    render("error", "Not connected", "Sign-in didn't complete", &detail)
+    render("error", "Not connected", &detail)
 }
 
-fn render(state: &str, status: &str, title: &str, detail: &str) -> String {
+fn render(state: &str, title: &str, detail: &str) -> String {
     let (title, detail) = (escape(title), escape(detail));
+    let (regular, semibold) = (STANDARD.encode(REGULAR), STANDARD.encode(SEMIBOLD));
     format!(
         r#"<!doctype html>
 <html lang="en">
@@ -30,51 +34,45 @@ fn render(state: &str, status: &str, title: &str, detail: &str) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Gray · {title}</title>
+<title>{title} · Gray</title>
 <style>
-  :root {{
-    --bg: #050506; --card: #0a0a0b; --line: #1c1c20; --paper: #eceae7;
-    --dim: #8b8a86; --dimmer: #5d5c59; --ok: #00d294; --error: #ff6568;
-    color-scheme: dark;
+  @font-face {{ font-family: "Gray Sans"; font-weight: 400; src: url(data:font/woff2;base64,{regular}) format("woff2"); }}
+  @font-face {{ font-family: "Gray Sans"; font-weight: 600; src: url(data:font/woff2;base64,{semibold}) format("woff2"); }}
+  :root {{ --bg: #121213; --ink: #ebece8; --mute: #9a9b98; --accent: #8ea4ff; --quiet: #5c5d62; color-scheme: dark; }}
+  @media (prefers-color-scheme: light) {{
+    :root {{ --bg: #f3f4f3; --ink: #17191b; --mute: #5f6366; --accent: #2447d8; --quiet: #a9adb0; color-scheme: light; }}
   }}
-  * {{ box-sizing: border-box; }}
-  html, body {{ height: 100%; margin: 0; }}
+  * {{ box-sizing: border-box; margin: 0; }}
   body {{
-    background: var(--bg); color: var(--paper);
-    font: 15px/1.55 "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased;
-    display: grid; place-items: center; padding: 24px 16px;
+    min-height: 100vh; overflow: hidden; position: relative;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: clamp(24px, 4vw, 56px);
+    background: var(--bg); color: var(--ink);
+    font: 400 18px/1.5 "Gray Sans", system-ui, sans-serif;
   }}
-  main {{
-    width: 100%; max-width: 420px; text-align: center;
-    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-    padding: 40px 32px 28px;
+  svg {{ display: block; width: 100%; height: auto; }}
+  .art {{
+    position: absolute; z-index: -1; top: 50%; right: -20vmin; width: 118vmin;
+    transform: translateY(-50%); color: var(--quiet);
+    -webkit-mask: radial-gradient(circle, #000 34%, transparent 40%) 0 0 / 7px 7px, linear-gradient(100deg, transparent 8%, #000 85%);
+    -webkit-mask-composite: source-in;
+    mask: radial-gradient(circle, #000 34%, transparent 40%) 0 0 / 7px 7px, linear-gradient(100deg, transparent 8%, #000 85%);
+    mask-composite: intersect;
   }}
-  .mark {{ width: 52px; height: auto; color: var(--paper); display: block; margin: 0 auto 28px; }}
-  .mark svg {{ width: 100%; height: auto; display: block; }}
-  .status {{
-    display: inline-flex; align-items: center; gap: 8px;
-    font: 12px/1 "Departure Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: .04em; text-transform: uppercase; color: var(--dim);
-    border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px 6px 9px;
-  }}
-  .dot {{ width: 7px; height: 7px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 10px var(--dot); }}
-  .ok {{ --dot: var(--ok); }} .error {{ --dot: var(--error); }}
-  h1 {{ font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; margin: 18px 0 8px; }}
-  p {{ margin: 0; color: var(--dim); }}
-  footer {{
-    margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line);
-    font: 12px/1 "Departure Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dimmer);
-  }}
+  .ok .art {{ color: var(--accent); }}
+  body {{ isolation: isolate; }}
+  .name {{ display: flex; align-items: center; gap: 10px; font-weight: 600; }}
+  .name span {{ width: 24px; }}
+  h1 {{ font-size: clamp(40px, 6.4vw, 84px); line-height: 1.02; font-weight: 600; letter-spacing: -.03em; }}
+  p {{ margin-top: 20px; max-width: 30em; color: var(--mute); text-wrap: pretty; }}
 </style>
 </head>
-<body>
-<main class="{state}">
-  <div class="mark">{MARK}</div>
-  <span class="status"><span class="dot"></span>{status}</span>
+<body class="{state}">
+<div class="art" aria-hidden="true">{MARK}</div>
+<div class="name"><span aria-hidden="true">{MARK}</span>Gray</div>
+<main>
   <h1>{title}</h1>
   <p>{detail}</p>
-  <footer>gray.alignment.id</footer>
 </main>
 </body>
 </html>

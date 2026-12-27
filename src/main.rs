@@ -645,6 +645,7 @@ async fn chat_turn(relays: &relay::Intents, params: Value) -> Result<Value, Prov
     if provider != manifest::PROVIDER_ID {
         return Err(ProviderRpcError::Protocol("unknown provider".into()));
     }
+    accounts::for_chat(&params);
     let model = params
         .get("model")
         .and_then(Value::as_str)

@@ -86,6 +86,8 @@ pub fn parse(value: &Value) -> ProviderModelCatalog {
     ProviderModelCatalog { models }
 }
 
+const CLIENT_MODES: [&str; 2] = ["ultra", "persistent"];
+
 fn reasoning_efforts(item: &Value) -> Vec<String> {
     [
         "supported_reasoning_levels",
@@ -101,6 +103,7 @@ fn reasoning_efforts(item: &Value) -> Vec<String> {
                 level
                     .as_str()
                     .or_else(|| level.get("effort").and_then(Value::as_str))
+                    .filter(|level| !CLIENT_MODES.contains(level))
                     .map(str::to_string)
             })
             .collect()

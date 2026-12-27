@@ -65,6 +65,7 @@ pub struct PreparedTurn {
     /// CODEX_HOME. Pool claims, resume records and rollouts are scoped to
     /// it — no account ever inherits another's thread.
     pub home: std::path::PathBuf,
+    pub host_session: String,
 }
 
 /// Normalize a tool input schema: strip top-level `oneOf`/`allOf`/`anyOf`
@@ -247,6 +248,7 @@ pub fn prepare_turn(body: &Value, model: &str) -> Result<PreparedTurn, String> {
         // The relay loop overwrites this with the picked account's home;
         // `serving_home` is the sane default for any other caller.
         home: crate::accounts::serving_home(),
+        host_session: String::new(),
     })
 }
 
