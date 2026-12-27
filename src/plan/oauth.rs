@@ -178,7 +178,7 @@ pub fn accept_callback(
         return Err(if error == "access_denied" {
             failure(
                 "access_denied",
-                "Sign-in was declined. Run /connect again to allow Gray to use your ChatGPT plan.",
+                "The sign-in was declined. Connect again to let Gray use your ChatGPT plan.",
             )
         } else {
             failure("authorization_failed", "ChatGPT sign-in failed.")

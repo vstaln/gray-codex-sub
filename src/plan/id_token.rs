@@ -88,7 +88,7 @@ fn invalid() -> ProviderRpcFailure {
 fn unavailable() -> ProviderRpcFailure {
     ProviderRpcFailure {
         code: "unavailable".to_string(),
-        message: "Could not fetch OpenAI's signing keys; try /connect again.".to_string(),
+        message: "Could not fetch OpenAI's signing keys. Connect again.".to_string(),
         retryable: true,
         terminal: false,
     }

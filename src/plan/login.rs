@@ -204,7 +204,7 @@ impl Flow {
         .map_err(|error| match error {
             TokenError::Rejected(code) if code == "invalid_grant" => failure(
                 "invalid_grant",
-                "The sign-in code expired before Gray could use it; run /connect again.",
+                "The sign-in code expired before Gray could use it. Connect again.",
             ),
             TokenError::Rejected(code) => failure(&code, "ChatGPT rejected the sign-in."),
             TokenError::Unavailable => ProviderRpcFailure {
@@ -231,7 +231,7 @@ impl Flow {
             return Err(failure(
                 "plan_usage_not_granted",
                 "Signed in, but permission to use your ChatGPT plan was not granted. \
-                 Run /connect again and allow plan usage.",
+                 Connect again and allow plan usage.",
             ));
         }
         self.state
