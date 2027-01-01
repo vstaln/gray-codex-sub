@@ -58,7 +58,7 @@ pub fn manifest() -> gray_plugin::Manifest {
         version: PLUGIN_VERSION.to_string(),
         tools: Vec::new(),
         commands: vec![CODEX_COMMAND.to_string(), CHATGPT_COMMAND.to_string()],
-        hooks: Vec::new(),
+        hooks: vec!["prompt/context".to_string()],
         protocol: Some("1.2".to_string()),
         subcommands: Vec::new(),
         capabilities: vec![PROVIDER_CREDENTIALS.to_string()],
