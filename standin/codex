@@ -36,6 +36,7 @@ for l in sys.stdin:
     elif m=="plugin/installed": out({"id":i,"result":{"marketplaces":[{"plugins":[{"name":"figma","installed":True,"enabled":True}]}]}})
     elif m=="turn/start":
         out({"id":i,"result":{"turn":{"id":"u1"}}})
+        if os.environ.get("STANDIN_SLEEP"): import time; time.sleep(300)
         call("a","Bash",{"command":"echo ok"},{"type":"commandExecution","command":"/bin/zsh -lc 'echo ok'"})
         call("b","Bash",{"command":"rm -rf no"},{"type":"commandExecution","command":"/bin/zsh -lc 'rm -rf no'"})
         ask("item/commandExecution/requestApproval",{"command":"/bin/zsh -lc 'git push'","reason":"needs network"})
