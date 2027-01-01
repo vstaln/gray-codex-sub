@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+import sys,json,os,subprocess,re
+a=sys.argv[1:]
+if a[:2]==["login","status"]: sys.exit(1 if os.path.exists(os.environ.get("SIGNED_OUT","/nope")) else 0)
+log=lambda v:open(os.environ["STANDIN_LOG"],"a").write(json.dumps(v)+"\n")
+log(a)
+out=lambda v:print(json.dumps(v),flush=True)
+hook=None; trusted=False
+for x in a:
+    m=re.search(r'command=("(?:[^"\\]|\\.)*")',x)
+    if m: hook=json.loads(m.group(1))
+T="thread-1"
+def call(tid,name,inp,item):
+    out({"method":"item/started","params":{"threadId":T,"item":dict(item,id=tid)}})
+    r={}
+    if hook:
+        r=json.loads(subprocess.run(hook,shell=True,input=json.dumps({"tool_name":name,"tool_input":inp}),capture_output=True,text=True).stdout)
+    d=r.get("hookSpecificOutput",{})
+    if d.get("permissionDecision")=="deny":
+        out({"method":"hook/completed","params":{"threadId":T,"run":{"id":"h:"+tid,"status":"blocked","entries":[{"text":d["permissionDecisionReason"]}]}}})
+        return False
+    return True
+def ask(method,p):
+    out({"id":900,"method":method,"params":dict(p,threadId=T)})
+    log({"asked":method,"got":json.loads(sys.stdin.readline())})
+for l in sys.stdin:
+    v=json.loads(l); m=v.get("method"); i=v.get("id"); p=v.get("params",{})
+    if m and m not in("initialize","initialized"): log({m:p})
+    if m=="initialize": out({"id":i,"result":{}})
+    elif m=="hooks/list":
+        h=[{"key":"k","command":hook,"currentHash":"abc","trustStatus":"trusted" if trusted else "untrusted"}] if hook else []
+        out({"id":i,"result":{"data":[{"hooks":h}]}})
+    elif m in("thread/start","thread/resume"):
+        trusted=os.environ.get("NO_TRUST") is None and "hooks.state" in json.dumps(p); out({"id":i,"result":{"thread":{"id":T}}})
+    elif m=="skills/list": out({"id":i,"result":{"data":[{"skills":[{"name":"deploy","description":"Ship it","enabled":True}]}]}})
+    elif m=="plugin/installed": out({"id":i,"result":{"marketplaces":[{"plugins":[{"name":"figma","installed":True,"enabled":True}]}]}})
+    elif m=="turn/start":
+        out({"id":i,"result":{"turn":{"id":"u1"}}})
+        call("a","Bash",{"command":"echo ok"},{"type":"commandExecution","command":"/bin/zsh -lc 'echo ok'"})
+        call("b","Bash",{"command":"rm -rf no"},{"type":"commandExecution","command":"/bin/zsh -lc 'rm -rf no'"})
+        ask("item/commandExecution/requestApproval",{"command":"/bin/zsh -lc 'git push'","reason":"needs network"})
+        ask("item/fileChange/requestApproval",{"grantRoot":"/etc"})
+        ask("mcpServer/elicitation/request",{"serverName":"figma","message":"Allow?"})
+        out({"method":"item/started","params":{"threadId":T,"item":{"type":"imageGeneration","id":"c"}}})
+        out({"method":"item/completed","params":{"threadId":T,"item":{"type":"imageGeneration","id":"c","savedPath":"/tmp/fox.png"}}})
+        out({"method":"item/completed","params":{"threadId":T,"item":{"type":"agentMessage","id":"d","text":"Did: "+p["input"][0]["text"]}}})
+        out({"method":"turn/completed","params":{"threadId":T,"turn":{"id":"u1","status":"completed"}}})
