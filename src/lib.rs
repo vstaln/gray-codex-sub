@@ -5,6 +5,8 @@
 pub mod accounts;
 pub mod appserver;
 pub mod chat;
+pub mod gate;
+pub mod job;
 pub mod manifest;
 pub mod models;
 pub mod relay;

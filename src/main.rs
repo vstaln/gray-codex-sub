@@ -17,7 +17,7 @@
 //! provider-login shortcut switches the session to Codex; `/codex tools …`
 //! owns the upstream tool allowlist (`{"text": …}`).
 
-use codex_sub::{accounts, appserver, chat, manifest, models, relay, session, setup, usage};
+use codex_sub::{accounts, appserver, chat, job, manifest, models, relay, session, setup, usage};
 
 use std::io::{BufRead, Write};
 use std::sync::Arc;
@@ -65,6 +65,7 @@ struct Shared {
 fn cli_help() -> String {
     "codex-sub — ChatGPT/Codex subscription provider for gray\n\
      usage: codex-sub manifest | sidecar | status | forget-chatgpt | account [add|list|use|remove] | tools [all|bash|+name|-name|name …]\n\
+            codex-sub run [options] \"JOB\" | extras\n\
      slash:  /codex · /codex status · /codex tools … · /codex account …"
         .to_string()
 }
@@ -136,6 +137,15 @@ fn main() {
             println!("{}", codex_sub::status::text());
             return;
         }
+        Some(r) if r == "run" => {
+            let args: Vec<String> = std::env::args_os()
+                .skip(2)
+                .map(|s| s.to_string_lossy().into_owned())
+                .collect();
+            std::process::exit(job::run(&args));
+        }
+        Some(e) if e == "extras" => std::process::exit(job::extras()),
+        Some(c) if c == "check-call" => std::process::exit(job::check_call()),
         Some(s) if s == "help" || s == "--help" || s == "-h" => {
             println!("{}", cli_help());
             return;
@@ -271,11 +281,6 @@ fn serve_serial(runtime: &tokio::runtime::Runtime) {
             "idle-session reaper unavailable ({e}); pooled sessions will not be reaped"
         ));
     }
-    // Re-pool sessions persisted before a restart so their upstream
-    // cache entries renew instead of lapsing — best-effort, background.
-    let _ = std::thread::Builder::new()
-        .name("codex-sub-rewarm".into())
-        .spawn(session::rewarm);
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
@@ -415,11 +420,6 @@ async fn serve(mut stdin_rx: tokio::sync::mpsc::UnboundedReceiver<String>) {
             "idle-session reaper unavailable ({e}); pooled sessions will not be reaped"
         ));
     }
-    // Re-pool sessions persisted before a restart so their upstream
-    // cache entries renew instead of lapsing — best-effort, background.
-    let _ = std::thread::Builder::new()
-        .name("codex-sub-rewarm".into())
-        .spawn(session::rewarm);
     let mut stdout = std::io::stdout();
     while let Some(line) = stdin_rx.recv().await {
         if line.trim().is_empty() {
@@ -460,7 +460,21 @@ async fn serve(mut stdin_rx: tokio::sync::mpsc::UnboundedReceiver<String>) {
     }
 }
 
+fn start_warming() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        // Re-pool sessions persisted before a restart so their upstream
+        // cache entries renew instead of lapsing — best-effort, background.
+        let _ = std::thread::Builder::new()
+            .name("codex-sub-rewarm".into())
+            .spawn(session::rewarm);
+    });
+}
+
 async fn handle(shared: &Shared, request: &Request) -> Result<Value, ProviderRpcError> {
+    if request.method.starts_with("provider/") {
+        start_warming();
+    }
     let params = request.params.clone().unwrap_or_else(|| json!({}));
     let plan_auth = params.get("provider").and_then(Value::as_str) == Some("chatgpt")
         || (matches!(
@@ -489,6 +503,7 @@ async fn handle(shared: &Shared, request: &Request) -> Result<Value, ProviderRpc
         };
     }
     match request.method.as_str() {
+        "prompt/context" => Ok(json!({"text": blocking(job::prompt_line).await?})),
         "plugin/manifest" => Ok(serde_json::to_value(manifest::manifest()).unwrap()),
         "provider/auth/start" => {
             let provider = params

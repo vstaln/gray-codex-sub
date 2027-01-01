@@ -57,6 +57,25 @@ After updating both Gray and this plugin, remove the standalone `chatgpt` plugin
 - **Reports quota from the CLI.** `account/rateLimits/read` — the same
   read Codex's own rate-limit view uses.
 
+## Handing a job to the real Codex
+
+Gray's agent can hand one job to the real Codex, from any model. It runs in
+the chat's folder with your own Codex sign-in (`~/.codex`, or `CODEX_HOME`
+when you set it), settings, skills and plugins, shows its steps, and returns
+its answer:
+
+```sh
+gray codex-sub run "Make a 512px icon of a grey fox and save it in assets"
+gray codex-sub run --edits "Fix the failing test"
+gray codex-sub run --continue JOB_ID "Now do the same for the other crate"
+gray codex-sub extras
+```
+
+Gray checks every tool call first, then Codex's own sandbox and approval rules
+decide. Nothing those rules refuse is let through: it is listed at the end, so
+you can allow it. Stop a job like any other command. The agent sees one line
+about this, and only when Codex is installed and signed in.
+
 ## Build & install
 
 ```sh
